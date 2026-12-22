@@ -314,7 +314,7 @@ public sealed partial class ObsEncoder
             {
                 PowerModel pw = powers[i];
                 int mask = VisibleMask(pw);
-                if (mask == 0)
+                if (mask == 0 && !Options.EmitHiddenPowers)
                 {
                     continue; // NPowerContainer only creates nodes for visible powers (Nodes.Combat/NPowerContainer.cs:80-89)
                 }

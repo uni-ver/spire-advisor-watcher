@@ -466,6 +466,8 @@ class ResetFlag(IntFlag):
     # Calc6r6 host extension (bit 27 = 134217728): I-12 full Act GrabBag history + I-13 public meta counters
     # (0-leak PublicCardRarityOffset, PotionRewardOdds, VisitedEventIds) + I-22 Tender/Flutter solvers.
     CALC6R6_TRUTH = 1 << 27
+    # Modded character extension (bit 28 = 268435456): emit hidden powers (VisibleMask == 0, e.g. Watcher stances).
+    EMIT_HIDDEN_POWERS = 1 << 28
 
 
 # All 10 Calc3 truth-fix bits (bits 14..23 = 0x3FF << 14 = 16760832).

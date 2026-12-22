@@ -64,6 +64,8 @@ VOCAB_HASH_V01131 = -1205581798  # 0xB824481A
 CATALOG_HASH_V01131 = 1838713250  # 0x6D9889A2
 VOCAB_HASH_V01130 = 1201051404  # 0x4796970C
 CATALOG_HASH_V01130 = 191823033  # 0x0B6EFCB9
+VOCAB_HASH_WATCHER_V01140 = 117852337  # 0x070648B1
+CATALOG_HASH_WATCHER_V01140 = 1665174677  # 0x63408C95
 COMPATIBLE_VOCAB_HASHES = frozenset({VOCAB_HASH_V01140, VOCAB_HASH_V01131, VOCAB_HASH_V01130})
 
 DEFAULT_FLOORS_SCALE = 50.0
@@ -101,7 +103,7 @@ def _build_dataclass(cls: Any, data: Any) -> Any:
 
 
 _NAT_SPLIT_RE = re.compile(r"(\d+)")
-_KNOWN_CHARACTERS = frozenset({"IRONCLAD", "SILENT", "DEFECT", "FOOL", "REGENT", "NECROBINDER"})
+_KNOWN_CHARACTERS = frozenset({"IRONCLAD", "SILENT", "DEFECT", "FOOL", "REGENT", "NECROBINDER", "WATCHER"})
 _CHAR_DISPLAY_ORDER: dict[str, int] = {
     "IRONCLAD": 0,
     "SILENT": 1,
@@ -109,6 +111,7 @@ _CHAR_DISPLAY_ORDER: dict[str, int] = {
     "REGENT": 3,
     "NECROBINDER": 4,
     "FOOL": 5,
+    "WATCHER": 6,
 }
 _EXPLICIT_CHAR_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("DEFECT", re.compile(r"(?<![a-z])(?:defect|robot)(?![a-z])|故障|机器人")),
@@ -117,6 +120,7 @@ _EXPLICIT_CHAR_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("REGENT", re.compile(r"(?<![a-z])regent(?![a-z])|储君")),
     ("NECROBINDER", re.compile(r"(?<![a-z])(?:necrobinder|necro)(?![a-z])|亡灵|契约师")),
     ("SILENT", re.compile(r"(?<![a-z])silent(?![a-z])|静默|猎手")),
+    ("WATCHER", re.compile(r"(?<![a-z])watcher(?![a-z])|观者")),
 )
 _SERIES_CHAR_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("DEFECT", re.compile(r"(?<![a-z0-9])s(?:48|61)(?:[a-z]|v\d+)?(?![a-z0-9])")),
@@ -173,6 +177,8 @@ def _normalize_character_name(val: Any) -> str | None:
         return "FOOL"
     if up in ("THE_REGENT",):
         return "REGENT"
+    if up in ("THE_WATCHER",):
+        return "WATCHER"
     return None
 
 
@@ -246,6 +252,8 @@ def extract_character_from_ckpt(ck: Mapping[str, Any]) -> str | None:
         mc = extra.get("model_config")
         if isinstance(mc, Mapping) and mc.get("fool_mech") is True:
             return "FOOL"
+        if isinstance(mc, Mapping) and mc.get("watcher_mech") is True:
+            return "WATCHER"
     return None
 
 
@@ -569,7 +577,7 @@ def candidate_ckpts(
 
     if not sel or sel.lower() == "auto":
         char_map = discover_character_ckpts(models_dir, extra_models_dirs=extra_models_dirs)
-        ordered_chars = ("SILENT", "IRONCLAD", "DEFECT", "FOOL", "REGENT", "NECROBINDER")
+        ordered_chars = ("SILENT", "IRONCLAD", "DEFECT", "FOOL", "REGENT", "NECROBINDER", "WATCHER")
         for ch in ordered_chars:
             if ch in char_map and not infer_is_dread_from_ckpt_name(char_map[ch]):
                 _add(char_map[ch])
@@ -613,7 +621,7 @@ def find_default_ckpt(models_dir: Path | None = None) -> Path | None:
 
 
 def find_ckpt_for_selector(selector: str, models_dir: Path | None = None) -> Path | None:
-    """Resolve --model selector ('auto', 'silent', 'defect', 'ironclad', 'fool', 'regent', 'necrobinder', or filename substring)."""
+    """Resolve --model selector ('auto', 'silent', 'defect', 'ironclad', 'fool', 'regent', 'necrobinder', 'watcher', or filename substring)."""
     cands = candidate_ckpts(models_dir, selector)
     return cands[0] if cands else None
 
@@ -676,23 +684,32 @@ def _unique_dirs(dirs: Sequence[Path]) -> list[Path]:
     return out
 
 
+def _expand_vocab_dir(base: Path) -> list[Path]:
+    """Expand a vocab root to itself plus known and discovered child vocab bundles (e.g. v01131, watcher)."""
+    out: list[Path] = [base, base / "v01131", base / "watcher"]
+    try:
+        if base.is_dir():
+            for child in sorted(base.iterdir(), key=lambda p: p.name.lower()):
+                if child.is_dir() and (child / "vocab.json").is_file():
+                    out.append(child)
+    except OSError:
+        pass
+    return out
+
+
 def candidate_vocab_dirs(ckpt_path: Path, extra: Mapping[str, Any], vocab_dir: Path | None = None) -> list[Path]:
     """Local directories searched for vocab.json / catalog.json."""
     dirs: list[Path] = []
     if vocab_dir is not None:
-        vd = Path(vocab_dir)
-        dirs.append(vd)
-        dirs.append(vd / "v01131")
-    dirs.extend([
+        dirs.extend(_expand_vocab_dir(Path(vocab_dir)))
+    for base in (
         _REPO_DIR / "vocab",
-        _REPO_DIR / "vocab" / "v01131",
         _SERVER_DIR / "vocab",
-        _SERVER_DIR / "vocab" / "v01131",
         ckpt_path.parent.parent / "vocab",
-        ckpt_path.parent.parent / "vocab" / "v01131",
         ckpt_path.parent / "vocab",
-        ckpt_path.parent,
-    ])
+    ):
+        dirs.extend(_expand_vocab_dir(base))
+    dirs.append(ckpt_path.parent)
     raw_v = extra.get("vocab")
     if isinstance(raw_v, str) and raw_v not in ("synthetic", "host", "none"):
         p = Path(raw_v)
@@ -705,6 +722,7 @@ _KNOWN_VOCAB_VERSIONS: dict[int, str] = {
     VOCAB_HASH_V01140: "STS2 v0.114.0 (vocab/vocab.json)",
     VOCAB_HASH_V01131: "STS2 v0.113.1 (vocab/v01131/vocab.json)",
     VOCAB_HASH_V01130: "STS2 v0.113.0",
+    VOCAB_HASH_WATCHER_V01140: "STS2 v0.114.0 + Watcher mod (vocab/watcher/vocab.json)",
 }
 
 
@@ -795,22 +813,33 @@ def resolve_removal_ratings(
     vocab: Vocab,
     extra_ratings: str,
     vocab_dir: Path | None = None,
+    *,
+    vocab_path: Path | None = None,
 ) -> Path:
     """Resolve local removal-ratings.json strictly by version and vocab.hash."""
-    candidates: list[Path] = []
+    search_dirs: list[Path] = []
+    if vocab_path is not None:
+        search_dirs.append(vocab_path.parent)
     if vocab_dir is not None:
-        vd = Path(vocab_dir)
-        candidates.append(vd / "removal-ratings.json")
-        candidates.append(vd / "v01131" / "removal-ratings.json")
-    candidates.extend([
-        _REPO_DIR / "vocab" / "removal-ratings.json",
-        _REPO_DIR / "vocab" / "v01131" / "removal-ratings.json",
-        _SERVER_DIR / "vocab" / "removal-ratings.json",
-        _SERVER_DIR / "vocab" / "v01131" / "removal-ratings.json",
-        ckpt_path.parent.parent / "vocab" / "removal-ratings.json",
-        ckpt_path.parent.parent / "vocab" / "v01131" / "removal-ratings.json",
-        ckpt_path.parent / "removal-ratings.json",
-    ])
+        search_dirs.extend(_expand_vocab_dir(Path(vocab_dir)))
+    for base in (
+        _REPO_DIR / "vocab",
+        _SERVER_DIR / "vocab",
+        ckpt_path.parent.parent / "vocab",
+        ckpt_path.parent / "vocab",
+    ):
+        search_dirs.extend(_expand_vocab_dir(base))
+    search_dirs.append(ckpt_path.parent)
+
+    candidates: list[Path] = []
+    for d in _unique_dirs(search_dirs):
+        candidates.append(d / "removal-ratings.json")
+        try:
+            if d.is_dir():
+                for extra_p in sorted(d.glob("removal-ratings-*.json"), key=lambda p: p.name.lower()):
+                    candidates.append(extra_p)
+        except OSError:
+            pass
     if extra_ratings:
         p = Path(extra_ratings)
         if p.is_file():
@@ -1247,15 +1276,35 @@ def load_model(
     tok_dict = dict(extra["tokenizer"])
     removal_path: Path | None = None
     if tok_dict.get("removal_rule", False):
-        removal_path = resolve_removal_ratings(
-            ckpt_path, vocab, str(tok_dict.get("removal_ratings", "")), vocab_dir
-        )
-        tok_dict["removal_ratings"] = str(removal_path)
         if rules_mode == "ckpt":
             ckpt_mode = str(tok_dict.get("rules_mode", "mask"))
-            tok_dict["rules_mode"] = ckpt_mode if ckpt_mode in RULES_MODES else "mask"
+            eff_rules_mode = ckpt_mode if ckpt_mode in RULES_MODES else "mask"
         else:
-            tok_dict["rules_mode"] = rules_mode
+            eff_rules_mode = rules_mode
+        try:
+            removal_path = resolve_removal_ratings(
+                ckpt_path,
+                vocab,
+                str(tok_dict.get("removal_ratings", "")),
+                vocab_dir,
+                vocab_path=vocab_path,
+            )
+            tok_dict["removal_ratings"] = str(removal_path)
+            tok_dict["rules_mode"] = eff_rules_mode
+        except FileNotFoundError:
+            if eff_rules_mode == "free":
+                log.info(
+                    "%s: rules_mode='free' with no local removal-ratings.json for vocab %s; "
+                    "running bit-identical free-mode inference without removal teacher table",
+                    ckpt_path.name,
+                    hex32(vocab.hash),
+                )
+                removal_path = None
+                tok_dict["removal_rule"] = False
+                tok_dict["removal_ratings"] = ""
+                tok_dict["rules_mode"] = "mask"
+            else:
+                raise
     else:
         if rules_mode == "teach":
             raise ValueError(
@@ -1277,10 +1326,10 @@ def load_model(
         or getattr(model_cfg, "macro_obs_v1", False)
     ) and not prev_loc:
         loc_candidates: list[Path] = []
-        if vocab_dir is not None:
-            loc_candidates.append(Path(vocab_dir) / "fair-localization-eng.json")
         if vocab_path is not None:
             loc_candidates.append(vocab_path.parent / "fair-localization-eng.json")
+        if vocab_dir is not None:
+            loc_candidates.append(Path(vocab_dir) / "fair-localization-eng.json")
         loc_candidates.append(_REPO_DIR / "vocab" / "fair-localization-eng.json")
         for lp in loc_candidates:
             if lp.is_file():
@@ -2102,12 +2151,22 @@ class AdvisorEngine:
         return _parse_game_mode_is_dread(header_game_mode)
 
     def _maybe_auto_switch(
-        self, frame: Frame, game_mode: str | None = None
+        self,
+        frame: Frame,
+        game_mode: str | None = None,
+        character_hint: str | None = None,
     ) -> tuple[LoadedModel, str | None, bool | None]:
         """Hot-scan models_dir and switch checkpoint if a valid model exists for the acting character & game mode."""
         m = self.model
-        char_name = self._extract_frame_character(frame, m.vocab)
-        frame_is_dread = self._extract_frame_is_dread(frame, m.vocab, header_game_mode=game_mode)
+        frame_vocab_ok = frame.vocab_hash in m.accepted_vocab_hashes
+        char_name = self._extract_frame_character(frame, m.vocab) if frame_vocab_ok else None
+        if char_name is None and character_hint:
+            char_name = _normalize_character_name(character_hint) or character_hint.strip().upper() or None
+        frame_is_dread = (
+            self._extract_frame_is_dread(frame, m.vocab, header_game_mode=game_mode)
+            if frame_vocab_ok
+            else _parse_game_mode_is_dread(game_mode)
+        )
         if not self.allow_auto_switch or char_name is None:
             return m, char_name, frame_is_dread
         self.refresh_character_ckpts(force=False)
@@ -2157,7 +2216,13 @@ class AdvisorEngine:
             self._failed_ckpts.pop(target_res, None)
             self._failed_ckpt_sigs.pop(target_res, None)
             self.last_auto_switch_error = None
-            return self.model, char_name, frame_is_dread
+            m_new = self.model
+            if frame.vocab_hash in m_new.accepted_vocab_hashes:
+                if char_name is None:
+                    char_name = self._extract_frame_character(frame, m_new.vocab)
+                if frame_is_dread is None:
+                    frame_is_dread = self._extract_frame_is_dread(frame, m_new.vocab, header_game_mode=game_mode)
+            return m_new, char_name, frame_is_dread
         except Exception as e:
             self.last_auto_switch_error = f"{target_res.name}: {type(e).__name__}: {e}"
             log.warning(
@@ -2182,6 +2247,7 @@ class AdvisorEngine:
         reset_flags: int | None = None,
         peek: bool = False,
         game_mode: str | None = None,
+        character: str | None = None,
     ) -> dict[str, Any]:
         if isinstance(req_id, bool) or not isinstance(req_id, int):
             raise ValueError(f"'id' must be an int, got {req_id!r}")
@@ -2197,6 +2263,8 @@ class AdvisorEngine:
             raise ValueError(f"'peek' must be a bool, got {peek!r}")
         if game_mode is not None and not isinstance(game_mode, str):
             raise ValueError(f"'game_mode' must be a string or None, got {game_mode!r}")
+        if character is not None and not isinstance(character, str):
+            raise ValueError(f"'character' must be a string or None, got {character!r}")
         if not frame_bytes:
             raise ValueError("empty OBS frame payload")
 
@@ -2210,21 +2278,11 @@ class AdvisorEngine:
             if frame.n_actions <= 0:
                 raise ValueError(f"OBS frame has n_actions={frame.n_actions}, expected > 0")
 
-            # Validate frame vocab hash BEFORE bounds-checked cid lookup & auto-switching.
-            if frame.vocab_hash not in m.accepted_vocab_hashes:
-                accepted_hex = ", ".join(sorted(hex32(h) for h in m.accepted_vocab_hashes))
-                raise ValueError(
-                    f"frame VOCAB_HASH {hex32(frame.vocab_hash)} ({frame.vocab_hash}) refused; "
-                    f"accepted: [{accepted_hex}]"
-                )
-
-            m, frame_char, frame_is_dread = self._maybe_auto_switch(frame, game_mode=game_mode)
-            if frame.vocab_hash not in m.accepted_vocab_hashes:
-                accepted_hex = ", ".join(sorted(hex32(h) for h in m.accepted_vocab_hashes))
-                raise ValueError(
-                    f"frame VOCAB_HASH {hex32(frame.vocab_hash)} ({frame.vocab_hash}) refused; "
-                    f"accepted: [{accepted_hex}]"
-                )
+            # Attempt character/mode auto-switch using either the frame (when vocab matches) or the
+            # explicit client character hint (e.g. modded WATCHER encoded under vanilla vocab).
+            m, frame_char, frame_is_dread = self._maybe_auto_switch(
+                frame, game_mode=game_mode, character_hint=character
+            )
 
             model_char = m.effective_character
             model_is_dread = bool(m.is_dread)
@@ -2232,6 +2290,33 @@ class AdvisorEngine:
             mode_mismatch = bool(frame_is_dread is not None and model_is_dread != frame_is_dread)
             if not char_mismatch and not mode_mismatch:
                 self.last_auto_switch_error = None
+
+            if frame.vocab_hash not in m.accepted_vocab_hashes:
+                accepted_hex = ", ".join(sorted(hex32(h) for h in m.accepted_vocab_hashes))
+                c_hash = 0 if m.catalog is None else int(m.catalog.hash)
+                return {
+                    "ok": False,
+                    "id": req_id,
+                    "error": (
+                        f"vocab_hash_mismatch: frame VOCAB_HASH {hex32(frame.vocab_hash)} "
+                        f"({frame.vocab_hash}) refused; accepted: [{accepted_hex}]"
+                    ),
+                    "error_code": "vocab_hash_mismatch",
+                    "vocab_hash": int(m.vocab.hash),
+                    "vocab_hash_hex": hex32(m.vocab.hash),
+                    "catalog_hash": c_hash,
+                    "reset_flags": int(m.reset_flags),
+                    "model": m.summary(),
+                    "model_file": m.ckpt_path.name,
+                    "model_character": model_char,
+                    "model_is_dread": model_is_dread,
+                    "frame_character": frame_char,
+                    "frame_is_dread": frame_is_dread,
+                    "character_mismatch": char_mismatch,
+                    "selection_mode": self.selection_mode,
+                    "selected_model": self.selected_model,
+                    "auto_switch_error": self.last_auto_switch_error,
+                }
 
             hdr_ntab = int(frame.header[8])  # H.N_TABLES
             if hdr_ntab not in m.allowed_n_tables or (
@@ -2241,6 +2326,8 @@ class AdvisorEngine:
                     "ok": False,
                     "id": req_id,
                     "error": "reset_flags_mismatch",
+                    "vocab_hash": int(m.vocab.hash),
+                    "vocab_hash_hex": hex32(m.vocab.hash),
                     "reset_flags": int(m.reset_flags),
                     "model": m.summary(),
                     "model_file": m.ckpt_path.name,
@@ -2537,6 +2624,7 @@ class AdvisorEngine:
                     "selected_model": self.selected_model,
                     "auto_switch_error": self.last_auto_switch_error,
                     "version": m.version,
+                    "vocab_hash": int(m.vocab.hash),
                     "reset_flags": int(m.reset_flags),
                 }
 
@@ -2582,6 +2670,7 @@ class AdvisorEngine:
                 reset_flags=header.get("reset_flags"),
                 peek=header.get("peek", False),
                 game_mode=header.get("game_mode"),
+                character=header.get("character"),
             )
         if op == "list_models":
             if frame_bytes:

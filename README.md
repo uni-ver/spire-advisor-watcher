@@ -1,4 +1,19 @@
-# SpireAdvisor — Slay the Spire 2 AI Advisor & Auto-Play Mod
+# SpireAdvisor — Slay the Spire 2 AI Advisor & Auto-Play Mod (Watcher Edition)
+
+> **观者（Watcher）社区适配说明 / Watcher Community Adaptation (`v1.9.0-watcher.1`)**：
+> - 本仓库基于上游 **[YuuLuo/spire-advisor](https://github.com/YuuLuo/spire-advisor)**（`v1.9.0`，MIT 协议）进行扩展，在 **100% 保持原版全部 6 角色与 Calc6r6 / Calc6r4 兼容** 的前提下，新增对社区观者模组（**Boninall / Watcher `v0.10.21`**，`STS2 v0.115.0`）及自训练观者强化学习权重（**4M / 19M**）的完整支持。
+> - **核心适配特性**：
+>   - 内置观者词表包 `vocab/watcher/`（`vocab_hash = 117852337`，`catalog_hash = 1665174677`，含 `fair-localization-eng.json`），支持原版 6 角色与观者之间的动态词表/模型双向自动热切换；
+>   - 支持 `ResetFlag.EmitHiddenPowers`（bit 28，用于姿态等隐藏能力编码）与 `watcher_mech` 特征模块；
+>   - 同步训练侧商店删牌 `CANCEL` 掩码（商店删牌选牌/确认步与非商店删牌确认步屏蔽 `CANCEL`），避免删牌界面反复退出或卡死。
+> - **重要安装提示（防 Mod ID 冲突）**：
+>   - 本版本与上游原版共用模组 ID（`"id": "SpireAdvisor"`），**请替换原版 `mods/SpireAdvisor/` 目录安装，切勿与原版 SpireAdvisor 同时放在 `mods/` 目录下**（否则游戏会报重复 ID 冲突）。
+> - **4M / 19M 权重使用建议**：
+>   - 将观者 `.pt` 权重放入 `models/` 目录即可自动识别；**同一角色建议只放 1 个权重**（如果同时放 4M 与 19M，自动模式按文件名版本号排序可能会优先选数字更大的旧版；也可在游戏内 `F11` 设置中手动固定模型）。
+>   - **4M 模型**推理极快、纯 CPU 友好；**19M 模型**棋力更高、推荐搭配 GPU（CUDA / MPS）使用。
+> - **前置依赖与免责声明**：游玩观者角色需先安装 `Boninall` 的 `Watcher` Mod（适配版本 `v0.10.21`；若观者 Mod 后续大幅增改卡牌/能力 ID 需重新对齐词表）。本项目为非官方社区开源适配，与 MegaCrit 及观者 Mod 原作者无官方关联。
+
+---
 
 > **中文简介**：《杀戮尖塔2》（v0.115.0）游戏内实时 AI 决策顾问与可观赏自动爬塔 Mod（**v1.9.0**）。内置零 Python 自动引导本地推理服务（国内多镜像自动测速与防龟速下载），完整支持最新 `Calc6r6`（`reset_flags=268434203`，34 表，100% 动态兼容 `Calc6r4`）、全 6 角色 1207 专精控制架构（v2.2）与恐惧模式（Dread）开源 [SpireNet](https://github.com/YuuLuo/spirenet) 强化学习模型，支持标准/恐惧模式感知自动选模、恐惧模式结算自动重开、F11 自定义速度模板、单语言界面切换、掌机可点击折叠 HUD 与实时缩放，实时展示动作概率、胜率 P(Win)、顶栏实时胜率、局面估值 V 与游戏画面 Top-K 高亮框，支持单步辅助点击（F9）与可观赏自动爬塔（F10）。默认只读、不改游戏规则与存档。
 >
@@ -229,7 +244,10 @@ process_frame ─► Scanner (Combat/Rewards/Map/Shop/
 
 ```powershell
 python -B server\tests\test_server.py
+python -B server\tests\test_watcher_adaptation.py
 ```
+
+Optional: set `SPIREADVISOR_TEST_WATCHER_MECH_CKPT=/path/to/watcher_model.pt` before running `test_watcher_adaptation.py` to also execute end-to-end real-checkpoint & shop-removal mask tests.
 
 Tests bind an ephemeral localhost port (`0`), run self-contained synthetic `SpireNet` TCP protocol checks (`hello`, `infer`, caching, `CycleBan`, error recovery, `reset`), and validate UXGuard rules against the real v0.114.0 `vocab/vocab.json`.
 

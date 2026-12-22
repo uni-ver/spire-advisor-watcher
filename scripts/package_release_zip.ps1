@@ -58,6 +58,9 @@ $requiredBundledFiles = @(
     'vocab\v01131\vocab.json',
     'vocab\v01131\catalog.json',
     'vocab\v01131\removal-ratings.json',
+    'vocab\watcher\vocab.json',
+    'vocab\watcher\catalog.json',
+    'vocab\watcher\fair-localization-eng.json',
     'server\advisor_server.py',
     'server\infer.py',
     'server\mirror_probe.py',
@@ -94,7 +97,8 @@ $requiredBundledFiles = @(
     'server\spire\regent_control_v1.py',
     'server\spire\regent_control_v2.py',
     'server\spire\necro_control_v1.py',
-    'server\spire\necro_control_v2.py'
+    'server\spire\necro_control_v2.py',
+    'server\spire\watcher_mech.py'
 )
 
 foreach ($relReq in $requiredBundledFiles) {
@@ -112,6 +116,7 @@ New-Item -ItemType Directory -Force -Path `
     (Join-Path $pkgDir 'server\spire'), `
     (Join-Path $pkgDir 'vocab'), `
     (Join-Path $pkgDir 'vocab\v01131'), `
+    (Join-Path $pkgDir 'vocab\watcher'), `
     (Join-Path $pkgDir 'models') | Out-Null
 
 # 1. Mod payload (ready to copy directly into <GameDir>\mods\SpireAdvisor\ — includes bundled server/ & full vocab/ for auto-start!)
@@ -140,6 +145,16 @@ foreach ($f in @('vocab.json', 'catalog.json', 'removal-ratings.json')) {
     if (-not (Test-Path -LiteralPath $srcFile)) { throw "Missing v0.113.1 compat vocab file: $srcFile" }
     Copy-Item -LiteralPath $srcFile -Destination (Join-Path $pkgDir "vocab\v01131\$f")
 }
+$vocabWatcherSrc = Join-Path $vocabSrc 'watcher'
+foreach ($f in @('vocab.json', 'catalog.json', 'fair-localization-eng.json')) {
+    $srcFile = Join-Path $vocabWatcherSrc $f
+    if (-not (Test-Path -LiteralPath $srcFile)) { throw "Missing Watcher vocab file: $srcFile" }
+    Copy-Item -LiteralPath $srcFile -Destination (Join-Path $pkgDir "vocab\watcher\$f")
+}
+$watcherRatings = Join-Path $vocabWatcherSrc 'removal-ratings.json'
+if (Test-Path -LiteralPath $watcherRatings) {
+    Copy-Item -LiteralPath $watcherRatings -Destination (Join-Path $pkgDir "vocab\watcher\removal-ratings.json")
+}
 
 # 4. Models directory: weight-free placeholder by default (pass -IncludeModels to bundle .pt weights)
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -148,7 +163,7 @@ $crlf = "`r`n"
 $modelsPlaceholder = @(
     '请将下载好的模型权重文件（.pt）直接放入本目录（models\）或游戏内 HUD「打开模型目录」指向的目录即可自动识别：',
     '',
-    '  - 本版本（v1.9.0，适配游戏 v0.115.0）保持全部现有 SpireNet 权重 100% 兼容（词表与模型 ID 无破坏性变更），完整支持 Calc6r6（reset_flags=268434203，34 张表）、全 6 角色 1207 专精控制（v2.2 / Calc6r4 / 134216475）与恐惧模式（Dread）权重：',
+    '  - 本版本（v1.9.0-watcher.1，适配游戏 v0.115.0 + 观者 Mod Watcher v0.10.21）保持全部现有 SpireNet 权重 100% 兼容，同时新增观者（Watcher）4M / 19M 模型支持（自动切换 vocab/watcher/ 词表与 EmitHiddenPowers 协议，支持 watcher_mech 与商店删牌 CANCEL 掩码）：',
     '      六角色推荐 EMA 权重（v2.2）：DEFECT-s48d12-h15-v104813-ema.pt / SILENT-s59r4-h18-v244774-ema.pt /',
     '      REGENT-s58r4-h15-v64618-ema.pt / NECROBINDER-s50r4-h12-v107696-ema.pt / IRONCLAD-s49r4-h18-v97070-ema.pt / FOOL-s44fr4-h15-v255133-ema.pt',
     '      同时支持最新 Calc6r6 及恐惧模式（Dread）权重，标准/恐惧自动双向热切换',
@@ -420,13 +435,17 @@ foreach ($relTop in @(
     'server\spire\regent_control_v2.py',
     'server\spire\necro_control_v1.py',
     'server\spire\necro_control_v2.py',
+    'server\spire\watcher_mech.py',
     'vocab\vocab.json',
     'vocab\catalog.json',
     'vocab\removal-ratings.json',
     'vocab\fair-localization-eng.json',
     'vocab\v01131\vocab.json',
     'vocab\v01131\catalog.json',
-    'vocab\v01131\removal-ratings.json'
+    'vocab\v01131\removal-ratings.json',
+    'vocab\watcher\vocab.json',
+    'vocab\watcher\catalog.json',
+    'vocab\watcher\fair-localization-eng.json'
 )) {
     $inTop = Join-Path $pkgDir $relTop
     if (-not (Test-Path -LiteralPath $inTop)) {

@@ -105,6 +105,11 @@ public sealed class Scanner
         _result.Decision = _d;
     }
 
+    public void InvalidateSelectionCache()
+    {
+        _selection = null;
+    }
+
     private static readonly Dictionary<Type, bool> s_modifiesGoldCache = new Dictionary<Type, bool>();
 
     private static bool RelicModifiesGoldGained(RelicModel relic)
@@ -228,6 +233,11 @@ public sealed class Scanner
         if (rm.IsChangingRooms || (NMapScreen.Instance?.IsTraveling ?? false))
         {
             r.Note = "room change";
+            return r;
+        }
+        if (Assist.Running)
+        {
+            r.Note = "busy";
             return r;
         }
         bool built;

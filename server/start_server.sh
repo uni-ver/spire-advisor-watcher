@@ -51,7 +51,7 @@ while [ $# -gt 0 ]; do
         --log)            LOG_FILE="$2"; shift 2 ;;
         --python)         EXPLICIT_PYTHON="$2"; shift 2 ;;
         -h|--help)
-            echo "Usage: $0 [--ckpt PATH] [--model auto|silent|defect|ironclad|fool|regent|necrobinder] [--models-dir DIR] [--vocab-dir DIR] [--port 47800] [--device auto|cpu|mps|cuda] [--weights ema|online] [--bind 127.0.0.1] [--rules-mode ckpt|free|mask|teach] [--no-ux-guard] [--no-auto-switch] [--parent-pid PID] [--log FILE] [--python PATH]"
+            echo "Usage: $0 [--ckpt PATH] [--model auto|silent|defect|ironclad|fool|regent|necrobinder|watcher] [--models-dir DIR] [--vocab-dir DIR] [--port 47800] [--device auto|cpu|mps|cuda] [--weights ema|online] [--bind 127.0.0.1] [--rules-mode ckpt|free|mask|teach] [--no-ux-guard] [--no-auto-switch] [--parent-pid PID] [--log FILE] [--python PATH]"
             exit 0
             ;;
         *)
@@ -91,7 +91,7 @@ if [ -z "$CKPT" ]; then
     if [ "$HAS_PT" = "0" ]; then
         echo "[SA_STAGE] NO_MODELS"
         echo "[提示] 未在 $MODELS_DIR 目录中找到 .pt 模型权重文件。" >&2
-        echo "请从 https://github.com/YuuLuo/spirenet/releases 下载 .pt 权重并放入 models/ 目录（支持全 6 角色自动切换，同一角色只放一个文件）。" >&2
+        echo "请下载 .pt 权重并放入 models/ 目录（支持全 6 原版角色 + 观者 Watcher 自动切换，同一角色建议只放一个文件）。" >&2
         echo "Error: no .pt checkpoint found in $MODELS_DIR. Place .pt file(s) in models/ or pass --ckpt <path>." >&2
         exit 2
     fi

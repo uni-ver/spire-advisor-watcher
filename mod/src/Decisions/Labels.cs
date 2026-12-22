@@ -402,6 +402,7 @@ public static class Labels
             "FOOL" or "THE_FOOL" => "FOOL",
             "REGENT" or "THE_REGENT" => "REGENT",
             "NECROBINDER" or "THE_NECROBINDER" or "NECRO" => "NECROBINDER",
+            "WATCHER" or "THE_WATCHER" => "WATCHER",
             _ => up,
         };
     }
@@ -417,6 +418,7 @@ public static class Labels
             "FOOL" => T("愚者", "Fool"),
             "REGENT" => T("储君", "Regent"),
             "NECROBINDER" => T("亡灵契约师", "Necrobinder"),
+            "WATCHER" => T("观者", "Watcher"),
             "" => T("未知角色", "Unknown"),
             _ => id,
         };

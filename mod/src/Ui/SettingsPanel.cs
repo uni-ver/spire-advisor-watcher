@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using MegaCrit.Sts2.Core.ControllerInput;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using SpireAdvisor.Decisions;
 using SpireAdvisor.Net;
@@ -405,7 +406,7 @@ public sealed class SettingsPanel : IDisposable
             idx => zh ? modeOpts[idx].Zh : modeOpts[idx].En,
             compact: true);
 
-        (string Id, string Zh, string En)[] charOpts =
+        List<(string Id, string Zh, string En)> charOptList = new List<(string Id, string Zh, string En)>
         {
             ("AUTO", "跟随上局", "Follow Last"),
             ("IRONCLAD", "铁甲战士", "Ironclad"),
@@ -415,6 +416,11 @@ public sealed class SettingsPanel : IDisposable
             ("REGENT", "储君", "Regent"),
             ("NECROBINDER", "亡灵契约师", "Necrobinder"),
         };
+        if (HasWatcherCharacterLoaded() || string.Equals(_cfg.AutoplayCharacter, "WATCHER", StringComparison.OrdinalIgnoreCase))
+        {
+            charOptList.Add(("WATCHER", "观者", "Watcher"));
+        }
+        (string Id, string Zh, string En)[] charOpts = charOptList.ToArray();
         AddCycleSelector(restartFlow, zh ? "重开角色:" : "Restart Char:", charOpts.Length,
             () =>
             {
@@ -1573,5 +1579,22 @@ public sealed class SettingsPanel : IDisposable
             _panel.Position = p;
             _panel.AcceptEvent();
         }
+    }
+
+    private static bool HasWatcherCharacterLoaded()
+    {
+        try
+        {
+            foreach (AbstractModel m in ModelDb.All)
+            {
+                ModelId? id = m?.Id;
+                if (id != null && id.Category == "CHARACTER" && string.Equals(id.Entry, "WATCHER", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+        catch { }
+        return false;
     }
 }

@@ -69,12 +69,23 @@ if (-not $NoBuild -and -not $Uninstall) {
     Copy-Item -LiteralPath (Join-Path $repoDir 'mod\bin\Release\net9.0\SpireAdvisor.dll') -Destination $dist
     Copy-Item -LiteralPath $manifest -Destination $dist
 
-    # Bundle full v0.115.0/v0.114.0 + v0.113.1 vocab/catalog/removal/localization tables
+    # Bundle full v0.115.0/v0.114.0 + v0.113.1 + modded (e.g. watcher) vocab/catalog/removal/localization tables
     foreach ($vf in @('vocab.json', 'catalog.json', 'removal-ratings.json', 'fair-localization-eng.json')) {
         Copy-Item -LiteralPath (Join-Path $vocabDir $vf) -Destination (Join-Path $dist "vocab\$vf")
     }
-    foreach ($vf in @('vocab.json', 'catalog.json', 'removal-ratings.json')) {
-        Copy-Item -LiteralPath (Join-Path $vocabDir "v01131\$vf") -Destination (Join-Path $dist "vocab\v01131\$vf")
+    Get-ChildItem -LiteralPath $vocabDir -Directory | ForEach-Object {
+        $subName = $_.Name
+        $subSrc = $_.FullName
+        if (Test-Path -LiteralPath (Join-Path $subSrc 'vocab.json')) {
+            $subDst = Join-Path $dist "vocab\$subName"
+            New-Item -ItemType Directory -Force -Path $subDst | Out-Null
+            foreach ($vf in @('vocab.json', 'catalog.json', 'removal-ratings.json', 'fair-localization-eng.json')) {
+                $p = Join-Path $subSrc $vf
+                if (Test-Path -LiteralPath $p) {
+                    Copy-Item -LiteralPath $p -Destination (Join-Path $subDst $vf)
+                }
+            }
+        }
     }
 
     # Bundle clean local Python inference sidecar (auto-started on game launch, auto-stopped on exit)

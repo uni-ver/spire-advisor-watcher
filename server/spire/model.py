@@ -79,6 +79,7 @@ from .silent_control_v2 import SilentControlV2Module
 from .structured_obs import StructuredObsModule
 from .tactical_mech import MAP_DP_STEPS as _TACTICAL_MAP_DP_STEPS, TacticalMech, _tactical_map_dp_step
 from .vocab import Catalog
+from .watcher_mech import WatcherMechModule
 
 OUTPUT_KEYS = ("logits", "value", "pwin_logit", "floors_pred", "hp_pred")
 PLAN_ASC_MASK = 0xFF
@@ -504,6 +505,8 @@ class ModelConfig:
     """Zero-init pure-Python Crystal Sphere geometric mechanism module (False = off, omitted from model_config_dict)."""
     class_deck_mech: bool = False
     """Zero-init pure-Python Class & Deck mechanism module (False = off, omitted from model_config_dict)."""
+    watcher_mech: bool = False
+    """Zero-init pure-Python Watcher mechanism completion module (False = off, omitted from model_config_dict)."""
     combat_tactical_v2: bool = False
     """Zero-init pure-Python Combat Tactical v2 module (False = off, omitted from model_config_dict)."""
     pile_forecast_v1: bool = False
@@ -573,6 +576,7 @@ class ModelConfig:
         assert isinstance(self.fool_mech, bool), f"fool_mech {self.fool_mech!r}: bool"
         assert isinstance(self.crystal_mech, bool), f"crystal_mech {self.crystal_mech!r}: bool"
         assert isinstance(self.class_deck_mech, bool), f"class_deck_mech {self.class_deck_mech!r}: bool"
+        assert isinstance(self.watcher_mech, bool), f"watcher_mech {self.watcher_mech!r}: bool"
         assert isinstance(self.combat_tactical_v2, bool), f"combat_tactical_v2 {self.combat_tactical_v2!r}: bool"
         assert isinstance(self.pile_forecast_v1, bool), f"pile_forecast_v1 {self.pile_forecast_v1!r}: bool"
         assert isinstance(self.pile_forecast_v2, bool), f"pile_forecast_v2 {self.pile_forecast_v2!r}: bool"
@@ -637,6 +641,8 @@ def model_config_dict(config: ModelConfig) -> dict[str, Any]:
         del d["crystal_mech"]
     if not config.class_deck_mech:
         del d["class_deck_mech"]
+    if not config.watcher_mech:
+        del d["watcher_mech"]
     if not config.combat_tactical_v2:
         del d["combat_tactical_v2"]
     if not config.pile_forecast_v1:
@@ -944,6 +950,7 @@ class SpireNet(nn.Module):
         self.fool_mech: FoolMechModule | None = None
         self.crystal_mech: CrystalMechModule | None = None
         self.class_deck_mech: ClassDeckMechModule | None = None
+        self.watcher_mech: WatcherMechModule | None = None
         self.combat_tactical_v2: CombatTacticalV2Module | None = None
         self.pile_forecast_v1: PileForecastV1Module | None = None
         self.pile_forecast_v2: PileForecastV2Module | None = None
@@ -1060,6 +1067,7 @@ class SpireNet(nn.Module):
             or self.tactical_mech is not None
             or config.fool_mech
             or config.class_deck_mech
+            or config.watcher_mech
             or config.combat_tactical_v2
             or config.pile_forecast_v1
             or config.pile_forecast_v2
@@ -1127,6 +1135,11 @@ class SpireNet(nn.Module):
         if config.class_deck_mech:
             with torch.random.fork_rng(devices=[]):
                 self.class_deck_mech = ClassDeckMechModule(layout, catalog, d, config.init_std)
+        # Zero-init pure-Python Watcher mechanism completion module:
+        # independent residual additions (never widening legacy GEMMs), exact 0.0 Step-0 diff, zero RNG impact.
+        if config.watcher_mech:
+            with torch.random.fork_rng(devices=[]):
+                self.watcher_mech = WatcherMechModule(layout, catalog, d, config.init_std)
         # Zero-init pure-Python Combat Tactical v2 module:
         # X-cost eff_X, live potion crosses, in-hand ordering, Double-Boss F48/F49 & Aeonglass WP_LEFT==1 protection.
         if config.combat_tactical_v2:
@@ -1274,6 +1287,8 @@ class SpireNet(nn.Module):
             self.crystal_mech.reset_deterministic(self.config.init_std)
         if self.class_deck_mech is not None:
             self.class_deck_mech.reset_deterministic(self.config.init_std)
+        if self.watcher_mech is not None:
+            self.watcher_mech.reset_deterministic(self.config.init_std)
         if self.combat_tactical_v2 is not None:
             self.combat_tactical_v2.reset_deterministic(self.config.init_std)
         if self.pile_forecast_v1 is not None:
@@ -1450,6 +1465,7 @@ class SpireNet(nn.Module):
             has_t = self.tactical_mech is not None
             has_f = self.fool_mech is not None
             has_cd = self.class_deck_mech is not None
+            has_w = self.watcher_mech is not None
             has_ct2 = self.combat_tactical_v2 is not None
             has_pf1 = self.pile_forecast_v1 is not None
             has_pf2 = self.pile_forecast_v2 is not None
@@ -1469,7 +1485,7 @@ class SpireNet(nn.Module):
                     B,
                     T,
                     need_relic=has_r,
-                    need_class=(has_c or has_f or has_cd or has_ct2 or has_pf1 or has_pf2 or has_mo1),
+                    need_class=(has_c or has_f or has_cd or has_w or has_ct2 or has_pf1 or has_pf2 or has_mo1),
                     need_tactical=(has_t or has_mo1),
                 )
             )
@@ -1547,6 +1563,16 @@ class SpireNet(nn.Module):
                 x = x + cdm_ent
                 mech_global_delta = cdm_pre if mech_global_delta is None else mech_global_delta + cdm_pre
                 mech_post_delta = cdm_post if mech_post_delta is None else mech_post_delta + cdm_post
+            if self.watcher_mech is not None:
+                if _pre is not None:
+                    wm_ent, wm_pre, wm_post = self.watcher_mech.project_features(*_pre["wm"], x.dtype)
+                else:
+                    wm_ent, wm_pre, wm_post = self.watcher_mech(
+                        types, batch["raw"], batch["rel"], dest, B, T, x.dtype, shared=shared
+                    )
+                x = x + wm_ent
+                mech_global_delta = wm_pre if mech_global_delta is None else mech_global_delta + wm_pre
+                mech_post_delta = wm_post if mech_post_delta is None else mech_post_delta + wm_post
             if self.combat_tactical_v2 is not None:
                 if _pre is not None:
                     ct2_ent, ct2_pre, ct2_post = self.combat_tactical_v2.project_features(*_pre["ct2"], x.dtype)
@@ -2523,11 +2549,12 @@ class CompiledSpireNet(nn.Module):
         has_t = net.tactical_mech is not None
         has_f = net.fool_mech is not None
         has_cd = net.class_deck_mech is not None
+        has_w = net.watcher_mech is not None
         has_ct2 = net.combat_tactical_v2 is not None
         has_pf1 = net.pile_forecast_v1 is not None
         has_pf2 = net.pile_forecast_v2 is not None
         has_mo1 = net.macro_obs_v1 is not None
-        need_class = has_c or has_f or has_cd or has_ct2 or has_pf1 or has_pf2 or has_mo1
+        need_class = has_c or has_f or has_cd or has_w or has_ct2 or has_pf1 or has_pf2 or has_mo1
         need_tactical = has_t or has_mo1
 
         def _tc(fn: Callable[..., Any]) -> Any:
@@ -2623,6 +2650,21 @@ class CompiledSpireNet(nn.Module):
                 return cdm.extract_features(types, raw, rel, dest, B, T, shared=sh)
 
             self._c_cdm = _tc(_run_cdm)
+
+        self._c_wm: Any = None
+        if has_w:
+            wm = net.watcher_mech
+            assert wm is not None
+
+            def _run_wm(
+                tok_mask: Tensor, types: Tensor, raw: Tensor, rel: Tensor, dest: Tensor,
+                sh_packed: tuple[Tensor | None, ...],
+            ) -> tuple[Tensor, ...]:
+                B, T = tok_mask.shape
+                sh = unpack_mech_shared(sh_packed, B, T, types.shape[0], types.device)
+                return wm.extract_features(types, raw, rel, dest, B, T, shared=sh)
+
+            self._c_wm = _tc(_run_wm)
 
         self._c_ct2: Any = None
         if has_ct2:
@@ -3161,6 +3203,8 @@ class CompiledSpireNet(nn.Module):
                         )
                     if self._c_cdm is not None:
                         pre["cdm"] = self._c_cdm(tok_mask, types, raw, rel, dest, sh_packed)
+                    if self._c_wm is not None:
+                        pre["wm"] = self._c_wm(tok_mask, types, raw, rel, dest, sh_packed)
                     if self._c_ct2 is not None:
                         pre["ct2"] = self._c_ct2(tok_mask, types, raw, rel, dest, sh_packed)
                     if self._c_pf1 is not None:
@@ -3190,6 +3234,8 @@ class CompiledSpireNet(nn.Module):
                     )
                     if self._c_cdm is not None:
                         pre["cdm"] = self._c_cdm(tok_mask, types, raw, rel, dest, sh_packed)
+                    if self._c_wm is not None:
+                        pre["wm"] = self._c_wm(tok_mask, types, raw, rel, dest, sh_packed)
                     if self._c_ct2 is not None:
                         pre["ct2"] = self._c_ct2(tok_mask, types, raw, rel, dest, sh_packed)
                     if self._c_pf1 is not None:
@@ -3215,6 +3261,8 @@ class CompiledSpireNet(nn.Module):
                         )
                     if self._c_cdm is not None:
                         pre["cdm"] = self._c_cdm(tok_mask, types, raw, rel, dest, sh_packed)
+                    if self._c_wm is not None:
+                        pre["wm"] = self._c_wm(tok_mask, types, raw, rel, dest, sh_packed)
                     if self._c_ct2 is not None:
                         pre["ct2"] = self._c_ct2(tok_mask, types, raw, rel, dest, sh_packed)
                     if self._c_pf1 is not None:

@@ -799,6 +799,11 @@ class CycleBan:
             if "event_option_key" in vocab.categories
             else -1
         )
+        self._shop_room_id = (
+            int(vocab["enum:RoomType"].index.get("Shop", -1))
+            if (vocab is not None and "enum:RoomType" in vocab.categories)
+            else -1
+        )
         self.clear()
 
     def clear(self) -> None:
@@ -926,7 +931,8 @@ class CycleBan:
         if self.removal is not None and is_removal_prompt(frame) and self.mode == "free":
             row, cls = self.removal.choose(frame)
             if row not in banned:  # else: the rule's row closed a loop of this prompt, an ordinary prompt below
-                merged = [action for action in (*banned, *pot_bans) if action != row]
+                commit_bans = self._cancel_rows(frame) if self.commit_select else []
+                merged = [action for action in (*commit_bans, *banned, *pot_bans) if action != row]
                 merged = list(dict.fromkeys(merged))[:CYCLE_BAN_SLOTS - 1]
                 self.rule_row, self.rule_class = row, cls
                 self.active_bans = tuple(merged)
@@ -1022,10 +1028,39 @@ class CycleBan:
             self.path.append((self.key, action))
         self.observed = None
 
-    def _cancel_rows(self, frame: Frame) -> list[int]:
-        """CANCEL rows of an upgrade / enchant prompt (plus early CONFIRM on beneficial multi-select enchants)."""
+    def _removal_confirm_cancel_rows(self, frame: Frame) -> list[int]:
+        """CANCEL of an out-of-combat DECK_REMOVAL prompt that should be committed.
+
+        Interface guard in every rules mode (including "free"):
+        1. In a Shop (``ROOM_TYPE == Shop``), choosing ``CARD_REMOVAL`` is already the paid opt-in
+           decision (mirroring ``SMITH`` / ``DECK_UPGRADE``), so ``CANCEL`` is masked at BOTH the
+           initial card-selection step (``SEL_COUNT < SEL_MAX``) and the confirmation step
+           (``SEL_COUNT >= SEL_MAX``).
+        2. Outside a Shop (e.g. events/rewards), once all picks are made (``SEL_COUNT >= SEL_MAX``),
+           backing out at the confirmation step is a zero-cost reversal, so ``CANCEL`` is masked.
+        Pael's Tooth (``SEL_MAX >= 5``) is excluded via :func:`is_removal_prompt`, and a prompt
+        whose only legal action is ``CANCEL`` is never masked."""
+        if not is_removal_prompt(frame):
+            return []
         g = frame.gvals
-        if g[G.KIND] != Kind.CARD_SELECT or g[G.KIND_SUB] not in COMMIT_SUBS:
+        is_shop = self._shop_room_id >= 0 and int(g[G.ROOM_TYPE]) == self._shop_room_id
+        is_confirm = int(g[G.SEL_COUNT]) >= int(g[G.SEL_MAX])
+        if not (is_shop or is_confirm):
+            return []
+        verbs = frame.actions[:, ActionCol.VERB]
+        rows = [int(row) for row in np.flatnonzero(verbs == Verb.CANCEL)]
+        assert len(rows) <= 1, "a card prompt has one CANCEL"
+        return rows if len(rows) < frame.n_actions else []
+
+    def _cancel_rows(self, frame: Frame) -> list[int]:
+        """CANCEL rows of an upgrade / enchant prompt (plus early CONFIRM on beneficial multi-select enchants),
+        and of a DECK_REMOVAL prompt (at every step in a Shop, or at confirmation outside a Shop)."""
+        g = frame.gvals
+        if g[G.KIND] != Kind.CARD_SELECT:
+            return []
+        if g[G.KIND_SUB] == CardSelectSub.DECK_REMOVAL:
+            return self._removal_confirm_cancel_rows(frame)
+        if g[G.KIND_SUB] not in COMMIT_SUBS:
             return []
         verbs = frame.actions[:, ActionCol.VERB]
         rows = [int(row) for row in np.flatnonzero(verbs == Verb.CANCEL)]

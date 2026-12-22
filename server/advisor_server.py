@@ -263,7 +263,7 @@ def _start_parent_watchdog(
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="SpireAdvisor local TCP inference server")
     ap.add_argument("--ckpt", type=Path, default=None, help="path to SpireNet checkpoint (.pt); pins a single model")
-    ap.add_argument("--model", default="auto", help="auto|silent|defect|ironclad|fool|regent|necrobinder (or filename substring in models/) when --ckpt is omitted")
+    ap.add_argument("--model", default="auto", help="auto|silent|defect|ironclad|fool|regent|necrobinder|watcher (or filename substring in models/) when --ckpt is omitted")
     ap.add_argument("--models-dir", type=Path, default=None, help="directory containing character .pt checkpoints (overrides default models/)")
     ap.add_argument("--extra-models-dir", type=Path, action="append", default=[], help="additional directories to scan for .pt checkpoints (repeatable)")
     ap.add_argument("--no-auto-switch", action="store_true", help="disable automatic per-character model switching in models/")

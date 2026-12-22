@@ -1,9 +1,9 @@
 {
   "id": "SpireAdvisor",
-  "name": "SpireAdvisor — AI Advisor & Auto-Play",
-  "author": "YuuLuo",
-  "description": "Real-time AI decision advisor & watchable auto-play for Slay the Spire 2 (v0.115.0). Bundles the local Python inference server with automatic start/stop on game launch/exit, Top-K highlights, and an in-game settings menu (F11). Read-only by default; never modifies saves or RNG.",
-  "version": "1.9.0",
+  "name": "SpireAdvisor — AI Advisor & Auto-Play (Watcher Edition)",
+  "author": "YuuLuo (Watcher adaptation by community fork)",
+  "description": "Real-time AI decision advisor & watchable auto-play for Slay the Spire 2 (v0.115.0), adapted for the modded Watcher character (Boninall/Watcher v0.10.21) while preserving 100% compatibility with all 6 vanilla characters. Bundles the local Python inference server with multi-vocab auto-switching, EmitHiddenPowers, watcher_mech, shop card-removal CANCEL masking, Top-K highlights, and an in-game settings menu (F11). Replace the upstream SpireAdvisor folder rather than installing both side by side. Read-only by default; never modifies saves or RNG.",
+  "version": "1.9.0-watcher.1",
   "has_pck": false,
   "has_dll": true,
   "dependencies": [],

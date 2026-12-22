@@ -55,6 +55,8 @@ public sealed class AdvisorLoop : IDisposable
     private bool _autoPlayMismatchPaused;
     private int _rfMismatchStreak;
     private int _lastMismatchRf;
+    private int _vocabMismatchStreak;
+    private int _lastMismatchVocabHash;
     private double _lastFrameMs;
     private CardSelectKind _shownSelKind;
     private readonly List<CardModel> _shownPicked = new List<CardModel>();
@@ -401,6 +403,25 @@ public sealed class AdvisorLoop : IDisposable
         }
     }
 
+    private bool ApplyVocabHash(int vocabHash)
+    {
+        if (!_frames.SetVocabHash(vocabHash))
+        {
+            return false;
+        }
+        _scanner.InvalidateSelectionCache();
+        _lastHash = 0;
+        _reply = null;
+        _askedOpen = false;
+        _askedHash = 0;
+        _askedStep = -1;
+        _prevAction = -1;
+        _prevStepId = -1;
+        _shownMapPeek = false;
+        _nextScan = 0;
+        return true;
+    }
+
     private bool ApplyResetFlags(int flags)
     {
         if (!_frames.SetResetFlags(flags))
@@ -416,7 +437,7 @@ public sealed class AdvisorLoop : IDisposable
         _prevStepId = -1;
         _shownMapPeek = false;
         _nextScan = 0;
-        Log.Info($"encoder reset_flags -> {flags} (known_draw={_frames.Encoder.Options.KnownDrawPositions}, structured_refs={_frames.Encoder.Options.StructuredRefs}, public_inputs_v2={_frames.Encoder.Options.PublicInputsV2}, calc3_bits=0x{((flags >> 14) & 0x3FF):X3}, calc4={_frames.Encoder.Options.Calc4Truth}, calc5={_frames.Encoder.Options.Calc5Truth}, calc6={_frames.Encoder.Options.Calc6Truth}, calc6r5={_frames.Encoder.Options.UseCalc6r5}, calc6r6={_frames.Encoder.Options.Calc6r6Truth})");
+        Log.Info($"encoder reset_flags -> {flags} (known_draw={_frames.Encoder.Options.KnownDrawPositions}, structured_refs={_frames.Encoder.Options.StructuredRefs}, public_inputs_v2={_frames.Encoder.Options.PublicInputsV2}, calc3_bits=0x{((flags >> 14) & 0x3FF):X3}, calc4={_frames.Encoder.Options.Calc4Truth}, calc5={_frames.Encoder.Options.Calc5Truth}, calc6={_frames.Encoder.Options.Calc6Truth}, calc6r5={_frames.Encoder.Options.UseCalc6r5}, calc6r6={_frames.Encoder.Options.Calc6r6Truth}, hidden_powers={_frames.Encoder.Options.EmitHiddenPowers})");
         return true;
     }
 
@@ -434,6 +455,8 @@ public sealed class AdvisorLoop : IDisposable
         _seenConnectGen = cgen;
         _rfMismatchStreak = 0;
         _lastMismatchRf = 0;
+        _vocabMismatchStreak = 0;
+        _lastMismatchVocabHash = 0;
         _modelSwitching = false;
         _modelSwitchError = "";
         _liveModelName = "";
@@ -446,6 +469,10 @@ public sealed class AdvisorLoop : IDisposable
         if (_client.Hello != null)
         {
             ApplyModelMetaFromReply(_client.Hello, isFullHello: true);
+        }
+        if (_client.Hello?["vocab_hash"] is JsonValue hvh && hvh.TryGetValue(out int helloVh))
+        {
+            ApplyVocabHash(helloVh);
         }
         if (_client.Hello?["model"]?["tokenizer"]?["reset_flags"] is JsonValue hrf && hrf.TryGetValue(out int helloRf))
         {
@@ -617,6 +644,7 @@ public sealed class AdvisorLoop : IDisposable
         if (low.Contains("regent") || low.Contains("储君")) return "REGENT";
         if (low.Contains("necrobinder") || low.Contains("necro") || low.Contains("亡灵") || low.Contains("契约师")) return "NECROBINDER";
         if (low.Contains("silent") || low.Contains("静默") || low.Contains("猎手")) return "SILENT";
+        if (low.Contains("watcher") || low.Contains("观者")) return "WATCHER";
         return "";
     }
 
@@ -756,6 +784,12 @@ public sealed class AdvisorLoop : IDisposable
                 _serverError = "";
                 _rfMismatchStreak = 0;
                 _lastMismatchRf = 0;
+                _vocabMismatchStreak = 0;
+                _lastMismatchVocabHash = 0;
+                if (reply["vocab_hash"] is JsonValue vhv && vhv.TryGetValue(out int vh))
+                {
+                    ApplyVocabHash(vh);
+                }
                 if (reply["reset_flags"] is JsonValue rfv && rfv.TryGetValue(out int rf))
                 {
                     ApplyResetFlags(rf);
@@ -893,14 +927,21 @@ public sealed class AdvisorLoop : IDisposable
     private string CurrentProtocolTag()
     {
         SpireHost.Obs.Encoding.EncoderOptions o = _frames.Encoder.Options;
-        if (o.Calc6r6Truth) return "Calc6r6";
-        if (o.UseCalc6r5) return "Calc6r5";
-        if (o.Calc6Truth) return "Calc6r4";
-        if (o.Calc5Truth) return "Calc5";
-        if (o.Calc4Truth) return "Calc4";
-        if (o.PublicInputsV2 && o.Calc) return "Calc3";
-        if (o.PublicInputsV2) return "PubV2";
-        return o.Calc ? "Calc" : "";
+        string tag =
+            o.Calc6r6Truth ? "Calc6r6"
+            : o.UseCalc6r5 ? "Calc6r5"
+            : o.Calc6Truth ? "Calc6r4"
+            : o.Calc5Truth ? "Calc5"
+            : o.Calc4Truth ? "Calc4"
+            : (o.PublicInputsV2 && o.Calc) ? "Calc3"
+            : o.PublicInputsV2 ? "PubV2"
+            : o.Calc ? "Calc"
+            : "";
+        if (o.EmitHiddenPowers)
+        {
+            tag = string.IsNullOrEmpty(tag) ? "ModHP" : tag + "+HP";
+        }
+        return tag;
     }
 
     private void SyncSettingsModelState(string? warn, bool severe)
@@ -1037,6 +1078,8 @@ public sealed class AdvisorLoop : IDisposable
         _liveFrameCharacter = "";
         _rfMismatchStreak = 0;
         _lastMismatchRf = 0;
+        _vocabMismatchStreak = 0;
+        _lastMismatchVocabHash = 0;
         InputLog.Events.Clear();
     }
 
@@ -1151,6 +1194,11 @@ public sealed class AdvisorLoop : IDisposable
         req.Header["id"] = _serial;
         req.Header["game"] = _session + "-" + episode;
         req.Header["reset_flags"] = _frames.CurrentResetFlags;
+        string runChar = CurrentRunCharacterId();
+        if (!string.IsNullOrEmpty(runChar))
+        {
+            req.Header["character"] = runChar;
+        }
         string runGameMode = CurrentRunGameMode();
         if (!string.IsNullOrEmpty(runGameMode))
         {
@@ -1359,12 +1407,94 @@ public sealed class AdvisorLoop : IDisposable
         // Always sync model metadata and reset_flags even if a newer scan superseded this serial,
         // so a slow auto-switch / reset_flags_mismatch negotiation is never dropped.
         ApplyModelMetaFromReply(reply, isFullHello: false);
-        if (reply["reset_flags"] is JsonValue rfv && rfv.TryGetValue(out int rf))
+        bool vocabChanged = false;
+        int replyVh = 0;
+        bool hasReplyVh = reply["vocab_hash"] is JsonValue rvhv && rvhv.TryGetValue(out replyVh);
+        if (hasReplyVh)
         {
-            bool changed = ApplyResetFlags(rf);
-            if (reply["ok"]?.GetValue<bool>() != true && string.Equals((string?)reply["error"], "reset_flags_mismatch", StringComparison.Ordinal))
+            vocabChanged = ApplyVocabHash(replyVh);
+        }
+        bool rfChanged = false;
+        int replyRf = 0;
+        bool hasReplyRf = reply["reset_flags"] is JsonValue rfv && rfv.TryGetValue(out replyRf);
+        if (hasReplyRf)
+        {
+            rfChanged = ApplyResetFlags(replyRf);
+        }
+        string? errStr = (string?)reply["error"];
+        string? errCode = (string?)reply["error_code"];
+        bool isVocabMismatch = reply["ok"]?.GetValue<bool>() != true
+            && (string.Equals(errCode, "vocab_hash_mismatch", StringComparison.Ordinal)
+                || (errStr != null && errStr.StartsWith("vocab_hash_mismatch", StringComparison.Ordinal)));
+        if (isVocabMismatch && hasReplyVh)
+        {
+            if (vocabChanged || rfChanged)
             {
-                if (changed)
+                _vocabMismatchStreak = 0;
+                _lastMismatchVocabHash = replyVh;
+            }
+            else if (!_frames.HasVocabHash(replyVh))
+            {
+                _shownSerial = serial;
+                _reply = null;
+                _serverError = Labels.Chinese
+                    ? $"词表版本不匹配 (vocab_hash=0x{unchecked((uint)replyVh):X8})：请确认 vocab 目录包含该模型对应的词表"
+                    : $"Vocabulary mismatch (vocab_hash=0x{unchecked((uint)replyVh):X8}): ensure vocab/ contains this model's vocabulary";
+                UpdateHeaderModel();
+                UpdateMismatchWarning();
+                ConnectionStatus(null);
+                Render();
+                return;
+            }
+            else
+            {
+                if (_lastMismatchVocabHash == replyVh)
+                {
+                    _vocabMismatchStreak++;
+                }
+                else
+                {
+                    _lastMismatchVocabHash = replyVh;
+                    _vocabMismatchStreak = 1;
+                }
+                if (_vocabMismatchStreak >= 2)
+                {
+                    _shownSerial = serial;
+                    _reply = null;
+                    _serverError = Labels.Chinese
+                        ? $"词表版本不匹配 (vocab_hash=0x{unchecked((uint)replyVh):X8})：请确认 Mod 与推理服务词表一致"
+                        : $"Vocabulary mismatch (vocab_hash=0x{unchecked((uint)replyVh):X8}): ensure mod and server vocabularies match";
+                    UpdateHeaderModel();
+                    UpdateMismatchWarning();
+                    ConnectionStatus(null);
+                    Render();
+                    return;
+                }
+                _lastHash = 0;
+                _reply = null;
+                _askedOpen = false;
+                _askedHash = 0;
+                _askedStep = -1;
+                _prevAction = -1;
+                _prevStepId = -1;
+                _shownMapPeek = false;
+            }
+            _serverError = "";
+            if (_shownState == ScanState.Ask && _step > 0)
+            {
+                _skipNextStepIncrement = true;
+            }
+            _nextScan = 0;
+            UpdateHeaderModel();
+            UpdateMismatchWarning();
+            return;
+        }
+        if (hasReplyRf)
+        {
+            int rf = replyRf;
+            if (reply["ok"]?.GetValue<bool>() != true && string.Equals(errStr, "reset_flags_mismatch", StringComparison.Ordinal))
+            {
+                if (rfChanged || vocabChanged)
                 {
                     _rfMismatchStreak = 0;
                     _lastMismatchRf = rf;
@@ -1421,7 +1551,7 @@ public sealed class AdvisorLoop : IDisposable
         {
             _shownSerial = serial;
             _reply = null;
-            _serverError = (Labels.Chinese ? "推理服务报错: " : "server error: ") + (string?)reply["error"];
+            _serverError = (Labels.Chinese ? "推理服务报错: " : "server error: ") + errStr;
             UpdateHeaderModel();
             UpdateMismatchWarning();
             ConnectionStatus(null);
@@ -1430,6 +1560,8 @@ public sealed class AdvisorLoop : IDisposable
         }
         _rfMismatchStreak = 0;
         _lastMismatchRf = 0;
+        _vocabMismatchStreak = 0;
+        _lastMismatchVocabHash = 0;
         _serverError = "";
         _shownSerial = serial;
         _reply = reply;

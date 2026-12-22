@@ -45,11 +45,46 @@ public sealed class FrameSource
         | ResetFlag.Calc4Truth
         | ResetFlag.Calc5Truth
         | ResetFlag.Calc6Truth
-        | ResetFlag.Calc6r6Truth;
+        | ResetFlag.Calc6r6Truth
+        | ResetFlag.EmitHiddenPowers;
 
-    public readonly VocabSet Vocab;
-    public readonly int CatalogHash;
-    public readonly ObsEncoder Encoder;
+    private const int VocabHashV01140 = -2099757099; // 0x82D83FD5
+    private const int VocabHashV01131 = -1205581798; // 0xB824481A
+    private const int VocabHashV01130 = 1201051404;  // 0x4796970C
+
+    private sealed class VocabProfile
+    {
+        public readonly string Dir;
+        public readonly VocabSet Vocab;
+        public readonly int CatalogHash;
+        public readonly string LocPath;
+        public readonly Templates Templates;
+        public readonly ObsEncoder Encoder;
+        public readonly ObsEncoder ClassProvider;
+
+        public VocabProfile(string dir, VocabSet vocab, int catalogHash, string locPath, Templates tpl, ObsEncoder encoder, ObsEncoder classProvider)
+        {
+            Dir = dir;
+            Vocab = vocab;
+            CatalogHash = catalogHash;
+            LocPath = locPath;
+            Templates = tpl;
+            Encoder = encoder;
+            ClassProvider = classProvider;
+        }
+    }
+
+    private readonly string _rootVocabDir;
+    private readonly string _defaultLocPath;
+    private readonly VocabProfile _defaultProfile;
+    private readonly Dictionary<int, VocabProfile> _profiles = new Dictionary<int, VocabProfile>();
+    private VocabProfile _active;
+
+    public VocabSet Vocab => _active.Vocab;
+    public int CatalogHash => _active.CatalogHash;
+    public ObsEncoder Encoder => _active.Encoder;
+    public ObsEncoder ClassProvider => _active.ClassProvider;
+
     public int CurrentResetFlags { get; private set; } = ResetFlags;
     public int EffectiveResetFlags { get; private set; } = ResetFlags;
 
@@ -59,40 +94,162 @@ public sealed class FrameSource
     /// <summary>Number of non-vanilla models detected in ModelDb.All (from BaseLib / other content mods).</summary>
     public readonly int ModdedModelCount;
 
-    /// <summary>The canonical card-class provider (host ObsModule.ClassEncoder: default options).</summary>
-    public readonly ObsEncoder ClassProvider;
+    /// <summary>True when the Watcher modded character is loaded in ModelDb.</summary>
+    public readonly bool HasWatcherMod;
 
     public FrameSource(string vocabDir, string gameVersion)
     {
-        string vp = Path.Combine(vocabDir, "vocab.json");
-        string cp = Path.Combine(vocabDir, "catalog.json");
-        Vocab = VocabSet.FromJson(CanonicalJson.ParseFile(vp));
-        object? catalog = CanonicalJson.ParseFile(cp);
-        CatalogHash = CanonicalJson.Hash(catalog);
+        _rootVocabDir = vocabDir;
+        _defaultLocPath = Path.Combine(vocabDir, "fair-localization-eng.json");
+        EffectiveResetFlags = SanitizeResetFlags(ResetFlags);
+        _defaultProfile = LoadProfile(vocabDir, EffectiveResetFlags);
+        _active = _defaultProfile;
+        _profiles[_defaultProfile.Vocab.Hash] = _defaultProfile;
+
         if (!string.IsNullOrEmpty(gameVersion) && !string.Equals(Vocab.GameVersion, gameVersion, StringComparison.OrdinalIgnoreCase))
         {
             VersionWarning = $"vocab {Vocab.GameVersion} != game {gameVersion}";
-            Log.Warn($"vocabulary {vp} is for game {Vocab.GameVersion}, running game is {gameVersion}; continuing in compatibility mode (unknown entries will encode as <UNK>)");
+            Log.Warn($"vocabulary {Path.Combine(vocabDir, "vocab.json")} is for game {Vocab.GameVersion}, running game is {gameVersion}; continuing in compatibility mode (unknown entries will encode as <UNK>)");
         }
-        if (catalog is not JObj root || !root.TryGetValue("vocab_hash", out object? vh) || vh == null || unchecked((int)Convert.ToInt64(vh)) != Vocab.Hash)
-        {
-            throw new InvalidOperationException($"catalog {cp} does not belong to vocabulary 0x{unchecked((uint)Vocab.Hash):X8}");
-        }
+
+        LoadExtraProfiles(vocabDir, EffectiveResetFlags);
+        ApplyProfileLocalization(_active);
+
+        HasWatcherMod = DetectWatcherMod();
         ModdedModelCount = InspectModdedModels();
-        string locPath = Path.Combine(vocabDir, "fair-localization-eng.json");
-        int engEntries = LocText.LoadEnglishBaseline(locPath);
+        if (HasWatcherMod)
+        {
+            Log.Info($"Watcher mod detected in ModelDb; loaded {_profiles.Count} vocabulary profile(s)");
+        }
+    }
+
+    private VocabProfile LoadProfile(string dir, int effectiveResetFlags)
+    {
+        string vp = Path.Combine(dir, "vocab.json");
+        string cp = Path.Combine(dir, "catalog.json");
+        VocabSet vocab = VocabSet.FromJson(CanonicalJson.ParseFile(vp));
+        object? catalog = CanonicalJson.ParseFile(cp);
+        int catalogHash = CanonicalJson.Hash(catalog);
+        if (catalog is not JObj root || !root.TryGetValue("vocab_hash", out object? vh) || vh == null || unchecked((int)Convert.ToInt64(vh)) != vocab.Hash)
+        {
+            throw new InvalidOperationException($"catalog {cp} does not belong to vocabulary 0x{unchecked((uint)vocab.Hash):X8}");
+        }
+        string localLoc = Path.Combine(dir, "fair-localization-eng.json");
+        string locPath = File.Exists(localLoc) ? localLoc : _defaultLocPath;
+        Templates tpl = new Templates();
+        ObsEncoder enc = new ObsEncoder(vocab, tpl) { CatalogHash = catalogHash, Options = EncoderOptions.FromResetFlags(effectiveResetFlags, 0, -1) };
+        ObsEncoder cls = new ObsEncoder(vocab, tpl) { CatalogHash = catalogHash };
+        return new VocabProfile(dir, vocab, catalogHash, locPath, tpl, enc, cls);
+    }
+
+    private void LoadExtraProfiles(string vocabDir, int effectiveResetFlags)
+    {
+        try
+        {
+            if (!Directory.Exists(vocabDir))
+            {
+                return;
+            }
+            string[] subdirs = Directory.GetDirectories(vocabDir);
+            Array.Sort(subdirs, StringComparer.OrdinalIgnoreCase);
+            foreach (string sub in subdirs)
+            {
+                string vp = Path.Combine(sub, "vocab.json");
+                string cp = Path.Combine(sub, "catalog.json");
+                if (!File.Exists(vp) || !File.Exists(cp))
+                {
+                    continue;
+                }
+                try
+                {
+                    VocabProfile prof = LoadProfile(sub, effectiveResetFlags);
+                    if (!_profiles.ContainsKey(prof.Vocab.Hash))
+                    {
+                        _profiles[prof.Vocab.Hash] = prof;
+                        Log.Info($"registered extra vocabulary 0x{unchecked((uint)prof.Vocab.Hash):X8} (catalog 0x{unchecked((uint)prof.CatalogHash):X8}) from {sub}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"skipped extra vocabulary in {sub}: {ex.Message}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("extra vocabulary scan failed: " + ex.Message);
+        }
+    }
+
+    private static void ApplyProfileLocalization(VocabProfile profile)
+    {
+        int engEntries = LocText.LoadEnglishBaseline(profile.LocPath);
+        profile.Templates.ClearCache();
         if (engEntries > 0)
         {
-            Log.Info($"LocText loaded {engEntries} English baseline entries from {locPath}");
+            Log.Info($"LocText loaded {engEntries} English baseline entries from {profile.LocPath}");
         }
         else
         {
-            Log.Warn($"LocText English baseline not loaded ({locPath}); falling back to live LocManager");
+            Log.Warn($"LocText English baseline not loaded ({profile.LocPath}); falling back to live LocManager");
         }
-        Templates tpl = new Templates();
-        EffectiveResetFlags = SanitizeResetFlags(ResetFlags);
-        Encoder = new ObsEncoder(Vocab, tpl) { CatalogHash = CatalogHash, Options = EncoderOptions.FromResetFlags(EffectiveResetFlags, 0, -1) };
-        ClassProvider = new ObsEncoder(Vocab, tpl) { CatalogHash = CatalogHash };
+    }
+
+    private static bool DetectWatcherMod()
+    {
+        try
+        {
+            foreach (AbstractModel m in ModelDb.All)
+            {
+                ModelId? id = m?.Id;
+                if (id != null && id.Category == "CHARACTER" && string.Equals(id.Entry, "WATCHER", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    private VocabProfile? ResolveProfile(int vocabHash)
+    {
+        if (_profiles.TryGetValue(vocabHash, out VocabProfile? exact))
+        {
+            return exact;
+        }
+        if (IsVanillaCompatibleHash(vocabHash) && IsVanillaCompatibleHash(_defaultProfile.Vocab.Hash))
+        {
+            return _defaultProfile;
+        }
+        return null;
+    }
+
+    private static bool IsVanillaCompatibleHash(int hash) =>
+        hash == VocabHashV01140 || hash == VocabHashV01131 || hash == VocabHashV01130;
+
+    public bool HasVocabHash(int vocabHash) => ResolveProfile(vocabHash) != null;
+
+    /// <summary>
+    /// Dynamically switches the active observation encoder vocabulary &amp; English localization baseline to match
+    /// the server's loaded checkpoint (e.g. vanilla v0.114.0 vs modded Watcher vocab). Returns true if switched.
+    /// </summary>
+    public bool SetVocabHash(int vocabHash)
+    {
+        if (vocabHash == 0)
+        {
+            return false;
+        }
+        VocabProfile? target = ResolveProfile(vocabHash);
+        if (target == null || ReferenceEquals(target, _active))
+        {
+            return false;
+        }
+        _active = target;
+        _active.Encoder.Options = EncoderOptions.FromResetFlags(EffectiveResetFlags, 0, -1);
+        ApplyProfileLocalization(_active);
+        Log.Info($"switched active vocabulary -> 0x{unchecked((uint)_active.Vocab.Hash):X8} (catalog 0x{unchecked((uint)_active.CatalogHash):X8}, dir={_active.Dir})");
+        return true;
     }
 
     /// <summary>

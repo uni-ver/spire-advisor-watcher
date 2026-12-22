@@ -12,7 +12,7 @@ Output layout:
             SpireAdvisor.dll
             SpireAdvisor.json
             server\            # Bundled local Python inference sidecar (clean .py/.ps1/.sh only)
-            vocab\             # Full v0.114.0 + v0.113.1 compatibility vocab/catalog tables
+            vocab\             # Full v0.115.0/v0.114.0 + v0.113.1 + watcher compatibility vocab/catalog tables
 
 Usage:
     powershell -ExecutionPolicy Bypass -File scripts\package_workshop.ps1
@@ -59,6 +59,9 @@ $requiredDistFiles = @(
     'vocab\v01131\vocab.json',
     'vocab\v01131\catalog.json',
     'vocab\v01131\removal-ratings.json',
+    'vocab\watcher\vocab.json',
+    'vocab\watcher\catalog.json',
+    'vocab\watcher\fair-localization-eng.json',
     'server\advisor_server.py',
     'server\infer.py',
     'server\mirror_probe.py',
@@ -95,7 +98,8 @@ $requiredDistFiles = @(
     'server\spire\regent_control_v1.py',
     'server\spire\regent_control_v2.py',
     'server\spire\necro_control_v1.py',
-    'server\spire\necro_control_v2.py'
+    'server\spire\necro_control_v2.py',
+    'server\spire\watcher_mech.py'
 )
 
 foreach ($relReq in $requiredDistFiles) {

@@ -104,6 +104,7 @@ def _pack_obs_frame(
     crystal_divinations: int = 0,
     game_mode: int = 0,
     act_dominion_flags: int = 0,
+    room_type: int = 0,
 ) -> bytes:
     """Build a valid binary OBS frame (base 16 tables + optional FORECAST / CALC / STRUCT_REF trailers)."""
     if actions is None:
@@ -124,6 +125,7 @@ def _pack_obs_frame(
     gvals[int(S.G.EVENT_ID)] = event_id
     gvals[int(S.G.CRYSTAL_DIVINATIONS)] = crystal_divinations
     gvals[int(S.G.ACT_DOMINION_FLAGS)] = act_dominion_flags
+    gvals[int(S.G.ROOM_TYPE)] = room_type
 
     tables: list[np.ndarray] = [np.zeros((0, S.N_COLS[t]), dtype=np.int32) for t in range(S.N_TABLES)]
 

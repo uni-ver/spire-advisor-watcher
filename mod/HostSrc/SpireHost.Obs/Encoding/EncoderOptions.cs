@@ -67,6 +67,9 @@ public sealed class EncoderOptions
     /// <summary>RESET flag CALC6R6_TRUTH (bit 27): Act GrabBag history, Potion/CardRarity odds, VisitedEventIds, Tender/Flutter solvers (default OFF).</summary>
     public bool Calc6r6Truth;
 
+    /// <summary>RESET flag EMIT_HIDDEN_POWERS (bit 28): emit powers with VisibleMask == 0 (e.g. modded Watcher stance powers) in POWERS table (default OFF).</summary>
+    public bool EmitHiddenPowers;
+
     /// <summary>
     /// Calc6r5 dynamic-resource / counter-relic / utility-potion solvers.
     /// Enabled only when BOTH Calc6Truth (bit 26) and Calc6r6Truth (bit 27) are set so Calc6r4 checkpoints
@@ -141,6 +144,7 @@ public sealed class EncoderOptions
             Calc5Truth = (flags & ResetFlag.Calc5Truth) != 0,
             Calc6Truth = (flags & ResetFlag.Calc6Truth) != 0,
             Calc6r6Truth = (flags & ResetFlag.Calc6r6Truth) != 0,
+            EmitHiddenPowers = (flags & ResetFlag.EmitHiddenPowers) != 0,
             FixDisintegrationCalc = !EnvDisabled("SPIREHOST_DISABLE_DISINTEGRATION_FIX"),
             FixPoisonDoomPhase = !EnvDisabled("SPIREHOST_DISABLE_POISON_PHASE_FIX"),
             FixAdroitBlock = !EnvDisabled("SPIREHOST_DISABLE_ADROIT_BLOCK_FIX"),

@@ -73,6 +73,7 @@ $modeDesc = switch ($Model.ToLowerInvariant()) {
     "necrobinder" { "仅使用亡灵契约师 (Necrobinder) 权重" }
     "necro"       { "仅使用亡灵契约师 (Necrobinder) 权重" }
     "fool"        { "仅使用愚者 (Fool) 权重" }
+    "watcher"     { "仅使用观者 (Watcher) 权重" }
     default       { "指定模型选择器: $Model" }
 }
 if ($Ckpt) { $modeDesc = "指定权重文件: $Ckpt" }
@@ -144,6 +145,7 @@ if ($Ckpt) {
             elseif ($sel -eq "regent") { $n -match "regent" }
             elseif ($sel -eq "necrobinder" -or $sel -eq "necro") { $n -match "necrobinder|necro" }
             elseif ($sel -eq "fool") { $n -match "fool|s44" }
+            elseif ($sel -eq "watcher") { $n -match "watcher|观者" }
             else { $n.Contains($sel) }
         })
         if ($matched.Count -eq 0) {

@@ -353,6 +353,12 @@ public static class ResetFlag
     /// </summary>
     public const int Calc6r6Truth = 1 << 27;
 
+    /// <summary>
+    /// Bit 28 (268435456; default OFF): emit hidden powers (VisibleMask == 0, e.g. modded Watcher stances)
+    /// in the POWERS table instead of skipping them.
+    /// </summary>
+    public const int EmitHiddenPowers = 1 << 28;
+
     /// <summary>Errata-v1: the default Python sends (DECISIONS-H1 F.2: combat frames carry neither map nor deck).</summary>
     public const int Default = AutoSingle | UpgradePreviews | TargetPreviews;
 }
