@@ -5,12 +5,12 @@
 > - **核心适配特性**：
 >   - 内置观者词表包 `vocab/watcher/`（`vocab_hash = 117852337`，`catalog_hash = 1665174677`，含 `fair-localization-eng.json`），支持原版 6 角色与观者之间的动态词表/模型双向自动热切换；
 >   - 支持 `ResetFlag.EmitHiddenPowers`（bit 28，用于姿态等隐藏能力编码）与 `watcher_mech` 特征模块；
->   - 同步训练侧商店删牌 `CANCEL` 掩码（商店删牌选牌/确认步与非商店删牌确认步屏蔽 `CANCEL`），避免删牌界面反复退出或卡死。
+
 > - **重要安装提示（防 Mod ID 冲突）**：
 >   - 本版本与上游原版共用模组 ID（`"id": "SpireAdvisor"`），**请替换原版 `mods/SpireAdvisor/` 目录安装，切勿与原版 SpireAdvisor 同时放在 `mods/` 目录下**（否则游戏会报重复 ID 冲突）。
 > - **4M / 19M 权重使用建议**：
->   - 将观者 `.pt` 权重放入 `models/` 目录即可自动识别；**同一角色建议只放 1 个权重**（如果同时放 4M 与 19M，自动模式按文件名版本号排序可能会优先选数字更大的旧版；也可在游戏内 `F11` 设置中手动固定模型）。
->   - **4M 模型**推理极快、纯 CPU 友好；**19M 模型**棋力更高、推荐搭配 GPU（CUDA / MPS）使用。
+>   - 将观者 `.pt` 权重放入 `models/` 目录即可自动识别；如果同时放 4M 与 19M，自动模式按文件名版本号排序可能会优先选数字更大的旧版；也可在游戏内 `F11` 设置中手动固定模型。
+>   - **4M 模型**推理极快、纯 CPU 友好；**19M 模型**能力更强、推荐搭配 GPU（CUDA / MPS）使用。
 > - **前置依赖与免责声明**：游玩观者角色需先安装 `Boninall` 的 `Watcher` Mod（适配版本 `v0.10.21`；若观者 Mod 后续大幅增改卡牌/能力 ID 需重新对齐词表）。本项目为非官方社区开源适配，与 MegaCrit 及观者 Mod 原作者无官方关联。
 
 ### 观者模型权重下载 / Watcher Checkpoints
@@ -20,7 +20,7 @@
 | **Watcher 4M (`v88845`, EMA)** | 4.97M / 19.01 MiB | **已发布（推理快，推荐 CPU / 轻量使用）** | [WATCHER-4M-v88845-ema.pt](https://github.com/uni-ver/spire-advisor-watcher/releases/download/v1.9.0-watcher-0.99/WATCHER-4M-v88845-ema.pt) | `74aa18719b566cbeb361fd261d301c21ec8223e1a73f18fd96c356e81f6b0fa6` |
 | **Watcher 19M** | ~19M | **训练中（Coming Soon，推荐 GPU）** | 敬请期待 | — |
 
-> **说明 / Note**：当前 4M 模型权重（`v88845`，`samples_seen = 6,353,287,075`，纯推理 EMA / `weights_only=True` 安全格式）胜率已趋近饱和，可前往 [Releases](https://github.com/uni-ver/spire-advisor-watcher/releases) 下载使用；更高棋力的 **19M 模型**正在训练中，完成后将同步发布至 Releases 并更新本表格。
+> **说明 / Note**：当前 4M 模型权重（`v88845`，`samples_seen = 6,353,287,075`，纯推理 EMA / `weights_only=True` 安全格式）胜率已趋近饱和，可前往 [Releases](https://github.com/uni-ver/spire-advisor-watcher/releases) 下载使用；性能更强的 **19M 模型**正在训练中，完成后将同步发布至 Releases 并更新本表格。
 
 ---
 
