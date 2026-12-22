@@ -1,6 +1,6 @@
 # SpireAdvisor — Slay the Spire 2 AI Advisor & Auto-Play Mod (Watcher Edition)
 
-> **观者（Watcher）社区适配说明 / Watcher Community Adaptation (`v1.9.0-watcher.1`)**：
+> **观者（Watcher）社区适配说明 / Watcher Community Adaptation (`v1.9.0-watcher.0.99`)**：
 > - 本仓库基于上游 **[YuuLuo/spire-advisor](https://github.com/YuuLuo/spire-advisor)**（`v1.9.0`，MIT 协议）进行扩展，在 **100% 保持原版全部 6 角色与 Calc6r6 / Calc6r4 兼容** 的前提下，新增对社区观者模组（**Boninall / Watcher `v0.10.21`**，`STS2 v0.115.0`）及自训练观者强化学习权重（**4M / 19M**）的完整支持。
 > - **核心适配特性**：
 >   - 内置观者词表包 `vocab/watcher/`（`vocab_hash = 117852337`，`catalog_hash = 1665174677`，含 `fair-localization-eng.json`），支持原版 6 角色与观者之间的动态词表/模型双向自动热切换；
