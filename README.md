@@ -13,6 +13,15 @@
 >   - **4M 模型**推理极快、纯 CPU 友好；**19M 模型**棋力更高、推荐搭配 GPU（CUDA / MPS）使用。
 > - **前置依赖与免责声明**：游玩观者角色需先安装 `Boninall` 的 `Watcher` Mod（适配版本 `v0.10.21`；若观者 Mod 后续大幅增改卡牌/能力 ID 需重新对齐词表）。本项目为非官方社区开源适配，与 MegaCrit 及观者 Mod 原作者无官方关联。
 
+### 观者模型权重下载 / Watcher Checkpoints
+
+| 模型 | 参数量 / 体积 | 状态 | 下载链接 | SHA-256 |
+|---|---|---|---|---|
+| **Watcher 4M (`v88845`, EMA)** | 4.97M / 19.01 MiB | **已发布（推理快，推荐 CPU / 轻量使用）** | [WATCHER-4M-v88845-ema.pt](https://github.com/uni-ver/spire-advisor-watcher/releases/download/v1.9.0-watcher-0.99/WATCHER-4M-v88845-ema.pt) | `74aa18719b566cbeb361fd261d301c21ec8223e1a73f18fd96c356e81f6b0fa6` |
+| **Watcher 19M** | ~19M | **训练中（Coming Soon，推荐 GPU）** | 敬请期待 | — |
+
+> **说明 / Note**：当前 4M 模型权重（`v88845`，`samples_seen = 6,353,287,075`，纯推理 EMA / `weights_only=True` 安全格式）胜率已趋近饱和，可前往 [Releases](https://github.com/uni-ver/spire-advisor-watcher/releases) 下载使用；更高棋力的 **19M 模型**正在训练中，完成后将同步发布至 Releases 并更新本表格。
+
 ---
 
 > **中文简介**：《杀戮尖塔2》（v0.115.0）游戏内实时 AI 决策顾问与可观赏自动爬塔 Mod（**v1.9.0**）。内置零 Python 自动引导本地推理服务（国内多镜像自动测速与防龟速下载），完整支持最新 `Calc6r6`（`reset_flags=268434203`，34 表，100% 动态兼容 `Calc6r4`）、全 6 角色 1207 专精控制架构（v2.2）与恐惧模式（Dread）开源 [SpireNet](https://github.com/YuuLuo/spirenet) 强化学习模型，支持标准/恐惧模式感知自动选模、恐惧模式结算自动重开、F11 自定义速度模板、单语言界面切换、掌机可点击折叠 HUD 与实时缩放，实时展示动作概率、胜率 P(Win)、顶栏实时胜率、局面估值 V 与游戏画面 Top-K 高亮框，支持单步辅助点击（F9）与可观赏自动爬塔（F10）。默认只读、不改游戏规则与存档。
@@ -100,7 +109,7 @@ spire-advisor/
 │   ├── requirements.txt     # torch>=2.2, numpy>=1.26
 │   ├── start_server.ps1     # Windows zero-Python auto-bootstrap launcher
 │   └── start_server.sh      # macOS / Linux zero-Python auto-bootstrap launcher
-├── vocab/                   # STS2 v0.115.0 / v0.114.0 vocab.json, catalog.json, removal-ratings.json, fair-localization-eng.json (+ v01131/)
+├── vocab/                   # STS2 v0.115.0 / v0.114.0 vocab.json, catalog.json, removal-ratings.json, fair-localization-eng.json (+ v01131/, watcher/)
 ├── models/                  # Place downloaded .pt checkpoints here (*.pt is gitignored)
 ├── scripts/                 # build_mod.ps1, package_workshop.ps1, package_release_zip.ps1, install_mac.sh, uninstall_mac.sh
 └── workshop/                # Steam Workshop upload guide, BBCode descriptions, cover & banner images
